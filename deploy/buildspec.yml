@@ -1,0 +1,31 @@
+# CodeBuild project for running the loop INSIDE the VPC (private subnet 1),
+# so the verify step can reach the internal ALB.
+#
+# Project settings:
+#   - VPC config: app subnet + a security group allowed to reach the ALB on 443
+#   - Service role: the scoped deploy role (ECR push, ECS, ELB, Lambda, API GW,
+#     OpenSearch, S3, DynamoDB, IAM PassRole for app roles, CloudWatch, read SSM)
+#   - Environment variables: ANTHROPIC_API_KEY from Secrets Manager, or
+#     CLAUDE_CODE_USE_BEDROCK=1 + CLAUDE_MODEL; TF_VAR_* for your network IDs
+#   - Needs VPC endpoints for: bedrock-runtime, ecr.api, ecr.dkr, s3, sts, logs, ssm,
+#     secretsmanager, ecs, elasticloadbalancing (or a controlled egress path for npm/registry)
+#   - Privileged mode on (docker builds for push-images.sh)
+#
+# Approval: set REQUIRE_APPROVAL=false here ONLY if a CodePipeline manual-approval
+# action sits in front of this stage. Otherwise run the gate from a runner you can attach to.
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+    commands:
+      - npm ci
+      - curl -fsSL https://releases.hashicorp.com/terraform/1.9.8/terraform_1.9.8_linux_amd64.zip -o tf.zip && unzip -q tf.zip -d /usr/local/bin
+  build:
+    commands:
+      - git config --global user.email "build-loop@ci" && git config --global user.name "build-loop"
+      - npm run loop
+artifacts:
+  base-directory: .loop
+  files:
+    - "**/*"
