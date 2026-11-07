@@ -2,9 +2,13 @@
 name: loop-approve
 description: Approve the terraform plan for a paused build-loop run and continue
 argument-hint: "<thread id>"
-allowed-tools: Bash(npm run -s loop -- --resume:*), Bash(npm run -s loop -- --status:*)
+allowed-tools: Bash(npm run -s loop:status *), Bash(npm run -s loop:approve *)
 disable-model-invocation: true
 ---
-First run `npm run -s loop -- --status $ARGUMENTS` and confirm the next node is `gate`. If it is not,
-stop and tell me. Otherwise run `npm run -s loop -- --resume $ARGUMENTS --approve` and report the
-summary, the health-check result and the pull request link.
+Thread: `$ARGUMENTS`. If it is empty, use `last` (the most recent run) as the thread below.
+
+1. Run `npm run -s loop:status <thread>` and confirm the line `next: gate`. If it is anything else,
+   stop and tell me what it says.
+2. Run `npm run -s loop:approve <thread>` with the Bash tool's `run_in_background: true`
+   (deploy and health checks can take many minutes).
+3. When it finishes, report the summary, the health-check result and the pull request link.

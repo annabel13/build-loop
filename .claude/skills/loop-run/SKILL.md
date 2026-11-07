@@ -1,20 +1,24 @@
 ---
 name: loop-run
-description: Start a build-loop run (optionally SKIP_DEPLOY, fake agents, or a different spec)
-argument-hint: "[fake | no-deploy | full] [spec path]"
-allowed-tools: Bash(npm run loop:*), Bash(npm run -s loop:*), Bash(LOOP_FAKE_AGENTS=1 *), Bash(SKIP_DEPLOY=true *), Bash(SPEC=* *), Read
+description: Start a build-loop run in fake, no-deploy or full mode
+argument-hint: "[fake | no-deploy | full]"
+allowed-tools: Bash(npm run doctor), Bash(npm run -s doctor), Bash(npm run -s loop:fake), Bash(npm run -s loop:nodeploy), Bash(npm run -s loop:full), Bash(npm run -s loop:status *), Read
 disable-model-invocation: true
 ---
-Start the build loop in this repo. Arguments: $ARGUMENTS
+Start the build loop in this repo. Mode: `$ARGUMENTS` (default `no-deploy` when empty).
 
-Mode (first argument, default `no-deploy`):
-- `fake` → `LOOP_FAKE_AGENTS=1 SKIP_DEPLOY=true INSTALL_CMD=true TEST_CMD=true npm run -s loop`
-- `no-deploy` → `SKIP_DEPLOY=true npm run -s loop`
-- `full` → `npm run -s loop` (stops at the approval gate before terraform apply)
+1. Unless the mode is `fake`, run `npm run -s doctor` first. If it reports any FAIL line, stop and
+   show me the failures with the fix it suggests. Do not try to work around them.
+2. Pick exactly one command:
+   - `fake`      → `npm run -s loop:fake`
+   - `no-deploy` → `npm run -s loop:nodeploy`
+   - `full`      → `npm run -s loop:full`
+3. **Run it with the Bash tool's `run_in_background: true`.** A real run takes far longer than a
+   foreground command is allowed to; a foreground call would be killed partway through.
+   Fake mode finishes in seconds and may run in the foreground.
+4. Tell me it started. When the background task finishes, report the run summary: the thread id,
+   the pull request link if any, the spend, and the stop reason if it stopped early.
+5. If the output says `approval needed`, show me the terraform plan it printed and tell me to run
+   `/loop-approve <thread>` or `/loop-reject <thread>`. Never approve on my behalf.
 
-If a spec path is given, prefix the command with `SPEC=<path>`.
-
-Run it in the foreground; it can take a long time. When it finishes, report: the run summary, the
-thread id, the pull request link if any, and the stop reason if it stopped early. If it paused at the
-approval gate, show me the terraform plan output and tell me to run `/loop-approve <thread>` or
-`/loop-reject <thread>`. Do not approve on my behalf.
+Do not edit files, change `.env`, or run any other command to "fix" a failed run; report it.

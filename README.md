@@ -62,6 +62,9 @@ Other commands:
 Start Claude Code **in this folder** (`cd build-loop && claude`); the commands live in the hidden
 `.claude/skills/` folder here, not in `CLAUDE.md`. Type `/loop` to see them, or run `/skills`.
 
+Run `npm run doctor` once first: it checks Node, bash, git identity, credentials, GitHub and Terraform
+and tells you what to fix.
+
 | Command | Does |
 | --- | --- |
 | `/loop-run fake` | Stand-in agents, no model calls, no AWS |
@@ -72,6 +75,11 @@ Start Claude Code **in this folder** (`cd build-loop && claude`); the commands l
 
 They are user-only (`disable-model-invocation: true`): Claude never starts or approves a run on its own.
 Copying the folder with Finder or Explorer can drop hidden folders; use `unzip` or `cp -R`.
+Long runs are started as background tasks, because Claude Code stops foreground commands after
+10 minutes. **On Windows, run everything inside WSL**: the loop's commands need bash.
+
+Without Claude Code, the same commands are npm scripts: `npm run loop:fake`, `loop:nodeploy`,
+`loop:full`, `loop:status <id>`, `loop:approve <id>`, `loop:reject <id>`, `loop:resume <id>`.
 
 ## Layout
 

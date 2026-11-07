@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { parseArgs } from "node:util";
-import { existsSync, mkdirSync, copyFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { Command } from "@langchain/langgraph";
@@ -73,15 +73,32 @@ function summarize(s: S, threadId: string) {
   console.log(`thread: ${threadId}`);
 }
 
+/** `last` (or no id) means the most recent run started from this folder. */
+function resolveThread(id?: string): string | undefined {
+  if (id && id !== "last") return id;
+  try {
+    return readFileSync(".loop/last-thread", "utf8").trim();
+  } catch {
+    return undefined;
+  }
+}
+
 async function main() {
+  values.status = values.status !== undefined ? resolveThread(values.status) : undefined;
+  values.resume = values.resume !== undefined ? resolveThread(values.resume) : undefined;
   if (values.status) {
     const snap = await graph.getState({ configurable: { thread_id: values.status } });
+    if (!snap.values || !(snap.values as S).history) {
+      console.log(`No run found for thread ${values.status}.`);
+      return;
+    }
     summarize(snap.values as S, values.status);
     console.log(`next: ${snap.next.join(", ") || "(finished)"}`);
     return;
   }
 
   const threadId = values.resume ?? randomUUID();
+  writeFileSync(".loop/last-thread", threadId);
   const cfg = { configurable: { thread_id: threadId }, recursionLimit: 200 };
 
   if (values["dry-run"]) {

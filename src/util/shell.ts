@@ -9,9 +9,18 @@ export type ShellResult = { ok: boolean; code: number | null; out: string };
  */
 const SECRET_VARS = ["GITHUB_TOKEN", "GH_TOKEN", "GITHUB_PAT", "XAI_API_KEY", "LOOP_GIT_BASIC"];
 
+/**
+ * When the loop is started from inside a Claude Code session, that session's own variables
+ * (session id, entrypoint, OAuth wiring) would leak into every agent. Provider switches such as
+ * CLAUDE_CODE_USE_BEDROCK are kept.
+ */
+const PARENT_SESSION = /^(CLAUDECODE$|CLAUDE_PID$|CLAUDE_CODE_(SESSION|ENTRYPOINT|CHILD|EXECPATH|SSE_PORT|OAUTH|REMOTE|MESSAGING|CONTAINER|WORKER|ACCOUNT|ORGANIZATION|USER_EMAIL))/;
+
 export function scrubbedEnv(extra: Record<string, string> = {}): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !SECRET_VARS.includes(k)) env[k] = v;
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v !== undefined && !SECRET_VARS.includes(k) && !PARENT_SESSION.test(k)) env[k] = v;
+  }
   return { ...env, ...extra };
 }
 

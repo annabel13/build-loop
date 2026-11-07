@@ -7,7 +7,15 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "loop": "tsx src/cli.ts",
     "typecheck": "tsc --noEmit",
-    "graph": "tsx src/cli.ts --dry-run"
+    "graph": "tsx src/cli.ts --dry-run",
+    "doctor": "tsx src/doctor.ts",
+    "loop:fake": "LOOP_FAKE_AGENTS=1 SKIP_DEPLOY=true INSTALL_CMD=true TEST_CMD=true tsx src/cli.ts",
+    "loop:nodeploy": "SKIP_DEPLOY=true tsx src/cli.ts",
+    "loop:full": "tsx src/cli.ts",
+    "loop:status": "tsx src/cli.ts --status",
+    "loop:approve": "tsx src/cli.ts --approve --resume",
+    "loop:reject": "tsx src/cli.ts --reject --resume",
+    "loop:resume": "tsx src/cli.ts --resume"
   },
   "keywords": [],
   "author": "",
