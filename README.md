@@ -57,6 +57,22 @@ Other commands:
 | `npm run graph` | Print the graph as Mermaid |
 | `npm run typecheck` | `tsc --noEmit` |
 
+## Using it from Claude Code
+
+Start Claude Code **in this folder** (`cd build-loop && claude`); the commands live in the hidden
+`.claude/skills/` folder here, not in `CLAUDE.md`. Type `/loop` to see them, or run `/skills`.
+
+| Command | Does |
+| --- | --- |
+| `/loop-run fake` | Stand-in agents, no model calls, no AWS |
+| `/loop-run no-deploy` | Real build, test, review and PR; no AWS changes |
+| `/loop-run full` | Also deploys, pausing at the Terraform plan |
+| `/loop-approve <thread>` / `/loop-reject <thread>` | Your decision at the gate |
+| `/loop-status [thread]` | History, spend, next step, PR link |
+
+They are user-only (`disable-model-invocation: true`): Claude never starts or approves a run on its own.
+Copying the folder with Finder or Explorer can drop hidden folders; use `unzip` or `cp -R`.
+
 ## Layout
 
 ```

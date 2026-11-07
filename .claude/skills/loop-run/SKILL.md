@@ -1,7 +1,9 @@
 ---
+name: loop-run
 description: Start a build-loop run (optionally SKIP_DEPLOY, fake agents, or a different spec)
 argument-hint: "[fake | no-deploy | full] [spec path]"
 allowed-tools: Bash(npm run loop:*), Bash(npm run -s loop:*), Bash(LOOP_FAKE_AGENTS=1 *), Bash(SKIP_DEPLOY=true *), Bash(SPEC=* *), Read
+disable-model-invocation: true
 ---
 Start the build loop in this repo. Arguments: $ARGUMENTS
 
