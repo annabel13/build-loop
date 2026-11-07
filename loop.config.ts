@@ -35,6 +35,18 @@ export const config = {
   /** Skip PLAN/DEPLOY/VERIFY (build + test + review only). */
   SKIP_DEPLOY: bool("SKIP_DEPLOY", false),
 
+  // ---- GitHub ------------------------------------------------------------
+  /** owner/repo. Publishing is on when this and GITHUB_TOKEN are set. */
+  GITHUB_REPO: env("GITHUB_REPO", ""),
+  BASE_BRANCH: env("BASE_BRANCH", "main"),
+  BRANCH_PREFIX: env("BRANCH_PREFIX", "loop/"),
+  /** Open PRs as drafts; marked ready when the spec is met. */
+  PR_DRAFT: bool("PR_DRAFT", true),
+  /** GitHub Enterprise: https://ghe.example.gov/api/v3 */
+  GITHUB_API_URL: env("GITHUB_API_URL", "https://api.github.com"),
+  /** Override the clone/push URL (GHE, or a local bare repo for testing). */
+  GIT_REMOTE_URL: env("GIT_REMOTE_URL", ""),
+
   // ---- Guardrails --------------------------------------------------------
   MAX_ITERATIONS: num("MAX_ITERATIONS", 3),
   MAX_FIX_ATTEMPTS: num("MAX_FIX_ATTEMPTS", 3),

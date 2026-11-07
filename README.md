@@ -17,6 +17,8 @@ plan ─▶ build ─▶ test ──fail──▶ fix ─┐
           └─block─ review            │
                    │ ok              │
                    ▼                 │
+                publish (GitHub PR)  │
+                   ▼                 │
                 preview (tf plan) ───┤
                    ▼                 │
                  gate  (human approve)
@@ -67,6 +69,7 @@ src/
   nodes.ts              plan, build, test, fix, review, preview, gate, deploy, verify, refine
   agents/claude.ts      Agent SDK wrapper: allowlists, deny rules, structured output, transcripts
   models/reviewers.ts   Claude reviewer + optional Grok reviewer
+  github.ts             push, open/update PR, comments, mark ready
   cli.ts                run / resume / approve / status
 deploy/buildspec.yml    CodeBuild project to run the loop inside the VPC
 .loop/                  checkpoints.sqlite + per-run transcripts (git-ignored)
@@ -79,8 +82,27 @@ workspace/              the project being built (its own git repo)
 - **Deny list** on every coding agent: `terraform apply/destroy`, `aws`, `cdk`, `kubectl`, `git push`, `sudo`.
 - **Caps:** `MAX_ITERATIONS`, `MAX_FIX_ATTEMPTS`, `MAX_TURNS`, `MAX_COST_USD` (from SDK `total_cost_usd`).
 - **Approval gate** before apply; only the saved `tfplan` you saw is applied.
-- **Every change is a git commit** in the workspace; reviewed commits are tagged `loop-reviewed`.
+- **Every change is a git commit** on the run branch; reviewed commits are tagged `loop-reviewed` and pushed to the PR.
+- **Secrets stay with the orchestrator:** agents and the commands that run their code get an environment without `GITHUB_TOKEN` or `XAI_API_KEY`.
 - **Audit:** every agent message is written to `.loop/runs/<threadId>/*.jsonl`.
+
+## GitHub
+
+Set `GITHUB_REPO=owner/repo` and `GITHUB_TOKEN` and the loop works against GitHub:
+
+1. **Start:** clones the repo into `workspace/` (an empty repo gets a seed commit on `main` with the spec and
+   `CLAUDE.md`, the only direct write to the base branch) and creates the branch `loop/<run-id>`.
+2. **Every step** that changes code commits to that branch: `loop(N): plan`, `loop(N): build`, `loop(N): fix test`.
+3. **After each clean review** the orchestrator pushes the branch and opens a draft PR into `main`, or updates
+   its title and body (tasks, acceptance criteria, non-blocking reviewer notes, PLAN.md).
+4. **After deploy** it comments the health-check result; **after refine** it comments the remaining backlog.
+   When the backlog is empty it marks the PR ready for review. Merging stays with a person.
+
+The token is used for that push and the API calls only. It is passed as a one-off HTTP header (never saved
+in `.git/config`) and is removed from the environment of every agent and of `TEST_CMD`/`BUILD_CMD`, which run
+agent-written code. Agents are also denied `git push`, `checkout`, `switch`, `branch`, `remote`, `rebase`,
+`commit --amend` and `gh`. Use a fine-grained token limited to the one repo (Contents and Pull requests:
+read/write), and protect `main` so it requires a reviewed PR.
 
 ## Grok
 

@@ -16,6 +16,7 @@ export function buildGraph(checkpointer: BaseCheckpointSaver) {
     .addNode("test", n.test)
     .addNode("fix", n.fix)
     .addNode("review", n.review)
+    .addNode("publish", n.publish)
     .addNode("preview", n.preview)
     .addNode("gate", n.gate)
     .addNode("deploy", n.deploy)
@@ -32,10 +33,11 @@ export function buildGraph(checkpointer: BaseCheckpointSaver) {
       (s) => {
         if (stop(s)) return END;
         if (s.reviewBlocking) return s.reviewRounds < config.MAX_FIX_ATTEMPTS ? "build" : END;
-        return config.SKIP_DEPLOY ? "refine" : "preview";
+        return "publish";
       },
-      ["build", "preview", "refine", END],
+      ["build", "publish", END],
     )
+    .addConditionalEdges("publish", (s) => (stop(s) ? END : config.SKIP_DEPLOY ? "refine" : "preview"), ["preview", "refine", END])
     .addConditionalEdges("preview", (s) => (s.failure ? fixOrEnd(s) : "gate"), ["gate", "fix", END])
     .addConditionalEdges("gate", (s) => (s.approved ? "deploy" : END), ["deploy", END])
     .addConditionalEdges("deploy", (s) => (s.deployOk ? "verify" : fixOrEnd(s)), ["verify", "fix", END])

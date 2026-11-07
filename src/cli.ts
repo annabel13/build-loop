@@ -8,6 +8,7 @@ import { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
 import { config } from "../loop.config.js";
 import { buildGraph } from "./graph.js";
 import { sh } from "./util/shell.js";
+import * as gh from "./github.js";
 import type { S } from "./state.js";
 
 const { values } = parseArgs({
@@ -24,22 +25,50 @@ config.WORKSPACE = resolve(config.WORKSPACE);
 mkdirSync(".loop", { recursive: true });
 const graph = buildGraph(SqliteSaver.fromConnString(".loop/checkpoints.sqlite"));
 
-/** First run: create the workspace repo and seed it with the spec and project rules. */
-async function initWorkspace() {
-  mkdirSync(join(config.WORKSPACE, "docs"), { recursive: true });
-  copyFileSync(resolve(config.SPEC), join(config.WORKSPACE, "docs/SPEC.md"));
-  if (!existsSync(join(config.WORKSPACE, "CLAUDE.md"))) {
-    copyFileSync("templates/CLAUDE.md", join(config.WORKSPACE, "CLAUDE.md"));
+/**
+ * First run: get the workspace repo (clone from GitHub when configured), seed it with the
+ * spec and project rules on the base branch, then put the run on its own branch.
+ */
+async function initWorkspace(threadId: string) {
+  const ws = config.WORKSPACE;
+  if (!existsSync(join(ws, ".git"))) {
+    if (gh.githubEnabled()) {
+      const cl = await gh.gitAuth(`clone -q ${JSON.stringify(gh.remoteUrl())} ${JSON.stringify(ws)}`, process.cwd());
+      if (!cl.ok) throw new Error(`git clone failed:\n${cl.out}`);
+    } else {
+      mkdirSync(ws, { recursive: true });
+      await sh(`git init -q -b ${config.BASE_BRANCH}`);
+    }
   }
-  if (!existsSync(join(config.WORKSPACE, ".git"))) {
-    await sh("git init -q && git add -A && git commit -q -m 'loop: seed spec'");
+  const remoteBase = gh.githubEnabled() && (await gh.remoteHasBase());
+  // Empty repo: create the base branch locally. Existing repo: start from its base branch.
+  await sh(
+    remoteBase
+      ? `git checkout -q ${config.BASE_BRANCH} && git pull -q --ff-only || true`
+      : `git checkout -q ${config.BASE_BRANCH} 2>/dev/null || git checkout -q -b ${config.BASE_BRANCH}`,
+  );
+
+  mkdirSync(join(ws, "docs"), { recursive: true });
+  copyFileSync(resolve(config.SPEC), join(ws, "docs/SPEC.md"));
+  if (!existsSync(join(ws, "CLAUDE.md"))) copyFileSync("templates/CLAUDE.md", join(ws, "CLAUDE.md"));
+
+  if (gh.githubEnabled() && !remoteBase) {
+    // Empty GitHub repo: the only direct write to the base branch is this seed commit, so PRs have a base.
+    await sh("git add -A && git commit -q -m 'loop: seed spec and project rules'");
+    const p = await gh.gitAuth(`push -q ${JSON.stringify(gh.remoteUrl())} HEAD:refs/heads/${config.BASE_BRANCH}`);
+    if (!p.ok) throw new Error(`could not create ${config.BASE_BRANCH} on GitHub:\n${p.out}`);
   }
+  // Everything else, including spec updates to an existing repo, lands on the run branch and goes through the PR.
+  await sh(`git checkout -q -B ${gh.branchFor(threadId)}`);
+  await sh("git add -A && (git diff --cached --quiet || git commit -q -m 'loop: seed spec and project rules')");
+  if (!(await sh("git rev-parse -q --verify HEAD")).ok) await sh("git commit -q --allow-empty -m 'loop: start'");
 }
 
 function summarize(s: S, threadId: string) {
   console.log("\n──────── run summary ────────");
   for (const h of s.history.slice(-12)) console.log(`${h.at.slice(11, 19)}  ${h.node.padEnd(8)} ${h.summary}`);
   console.log(`iteration ${s.iteration} · spend ~$${s.costUsd.toFixed(2)} · ${s.appUrl || "not deployed"}`);
+  if (s.prUrl) console.log(`pull request: ${s.prUrl}`);
   if (s.stopReason) console.log(`stopped: ${s.stopReason}`);
   console.log(`thread: ${threadId}`);
 }
@@ -65,7 +94,7 @@ async function main() {
     if (values.approve || values.reject) input = new Command({ resume: values.approve });
     else input = null; // continue after a crash or Ctrl-C from the last checkpoint
   } else {
-    await initWorkspace();
+    await initWorkspace(threadId);
     input = { spec: readFileSync(resolve(config.SPEC), "utf8") };
   }
 

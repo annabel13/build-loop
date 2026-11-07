@@ -30,6 +30,10 @@ export const LoopState = Annotation.Root({
   appUrl: last<string>(() => ""),
   verifyOk: last<boolean>(() => false),
 
+  prNumber: last<number>(() => 0),
+  prUrl: last<string>(() => ""),
+  prNodeId: last<string>(() => ""),
+
   stopReason: last<string>(() => ""),
   costUsd: Annotation<number>({ reducer: (a, b) => a + b, default: () => 0 }),
   history: Annotation<HistoryEntry[]>({ reducer: (a, b) => a.concat(b), default: () => [] }),

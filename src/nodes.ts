@@ -6,6 +6,7 @@ import { runAgent, TOOLSETS } from "./agents/claude.js";
 import { claudeReview, grokReview } from "./models/reviewers.js";
 import { sh, commit, tail } from "./util/shell.js";
 import { log, type S, type U } from "./state.js";
+import * as gh from "./github.js";
 
 const threadOf = (c?: LangGraphRunnableConfig) => String(c?.configurable?.thread_id ?? "local");
 /** Set a stop reason when a failure can no longer be retried, so the summary says why the run ended. */
@@ -15,7 +16,7 @@ const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 const BUILDER_SYSTEM = `You are the build agent in an autonomous build loop. Work only inside the current
 directory. Follow CLAUDE.md and docs/SPEC.md exactly. Write tests with every feature. Never run
-terraform apply, aws, git push, or anything that changes cloud resources: a separate deploy step does that.
+terraform apply, aws, git push, git checkout/branch, gh, or anything that changes cloud resources: a separate deploy step does that.
 Keep changes focused on the tasks you are given, then stop and summarise what you changed.`;
 
 // ---------------------------------------------------------------- plan
@@ -167,7 +168,10 @@ export async function verify(s: S): Promise<U> {
   for (let i = 0; i < 10; i++) {
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-      if (r.ok) return { ...log("verify", `healthy: ${url}`), verifyOk: true, appUrl: url, failure: null };
+      if (r.ok) {
+        await gh.comment(s.prNumber, `Deployed and healthy (iteration ${s.iteration}): \`${url}\``);
+        return { ...log("verify", `healthy: ${url}`), verifyOk: true, appUrl: url, failure: null };
+      }
       last = `HTTP ${r.status} ${await r.text()}`;
     } catch (e) {
       last = String(e);
@@ -175,7 +179,32 @@ export async function verify(s: S): Promise<U> {
     await new Promise((res) => setTimeout(res, 15_000));
   }
   if (config.ROLLBACK_CMD) await sh(config.ROLLBACK_CMD);
+  await gh.comment(s.prNumber, `Health check failed after deploy (iteration ${s.iteration}):\n\n\`\`\`\n${tail(last, 2000)}\n\`\`\``);
   return { ...log("verify", `unhealthy: ${last}`), verifyOk: false, failure: { stage: "verify", log: `${url}\n${last}` }, ...giveUp(s, "verify") };
+}
+
+// ---------------------------------------------------------------- publish
+/** Push the reviewed commits to the run branch and open/update the PR. Runs only after a clean review. */
+export async function publish(s: S, c?: LangGraphRunnableConfig): Promise<U> {
+  if (!gh.githubEnabled()) return log("publish", "skipped (GITHUB_REPO or GITHUB_TOKEN not set)");
+  const plan = (await sh("cat PLAN.md 2>/dev/null")).out;
+  const minor = s.issues.filter((i) => i.severity === "minor");
+  const body = [
+    `Opened by **build-loop** (run \`${threadOf(c)}\`). Every commit here passed tests and review.`,
+    `### Tasks\n${s.tasks.map((t) => `- [${t.done ? "x" : " "}] ${t.title}`).join("\n")}`,
+    `### Acceptance criteria\n${s.acceptance.map((a) => `- ${a}`).join("\n")}`,
+    minor.length ? `### Reviewer notes (non-blocking)\n${minor.map((i) => `- (${i.source}) ${i.file ? `\`${i.file}\` ` : ""}${i.note}`).join("\n")}` : "",
+    `<details><summary>PLAN.md</summary>\n\n${tail(plan, 20_000)}\n</details>`,
+  ].filter(Boolean).join("\n\n");
+  const r = await gh.publish({
+    threadId: threadOf(c),
+    iteration: s.iteration,
+    title: `build-loop: ${s.tasks.at(0)?.title ?? "update"}${s.tasks.length > 1 ? ` (+${s.tasks.length - 1} tasks)` : ""}`,
+    body,
+  });
+  if (!r.ok) return { ...log("publish", "failed"), stopReason: `publish to GitHub failed: ${r.error}` };
+  if (!r.prNumber) return log("publish", "pushed; no new commits, PR unchanged");
+  return { ...log("publish", `pushed ${gh.branchFor(threadOf(c))} → ${r.prUrl}`), prNumber: r.prNumber, prUrl: r.prUrl!, prNodeId: r.prNodeId! };
 }
 
 // ---------------------------------------------------------------- refine
@@ -198,10 +227,20 @@ export async function refine(s: S, c?: LangGraphRunnableConfig): Promise<U> {
       .join("\n")}\n\nReturn which tasks are done and a backlog of what is still missing or should improve (empty when the spec is met).`,
   });
   const done = new Set(r.data?.doneTaskIds ?? []);
+  const backlog = r.data?.backlog ?? [];
+  if (s.prNumber) {
+    await gh.comment(
+      s.prNumber,
+      backlog.length
+        ? `Iteration ${s.iteration} reviewed. Still to do:\n${backlog.map((b) => `- ${b}`).join("\n")}`
+        : `Iteration ${s.iteration}: every acceptance criterion is met. Ready for human review.`,
+    );
+    if (!backlog.length && r.data) await gh.markReady(s.prNodeId);
+  }
   return {
     ...log("refine", `${r.data?.backlog.length ?? 0} backlog items`, r.costUsd),
     tasks: s.tasks.map((t) => ({ ...t, done: t.done || done.has(t.id) })),
-    backlog: r.data?.backlog ?? [],
+    backlog,
     iteration: s.iteration + 1,
   };
 }

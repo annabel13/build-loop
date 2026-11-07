@@ -1,8 +1,9 @@
 import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
-import { mkdirSync, appendFileSync } from "node:fs";
+import { mkdirSync, appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { config } from "../../loop.config.js";
+import { scrubbedEnv } from "../util/shell.js";
 
 /** Tools each role may use. Anything not listed is denied (permissionMode "dontAsk"). */
 export const TOOLSETS = {
@@ -15,6 +16,9 @@ const DENY = [
   "Bash(terraform apply:*)", "Bash(terraform destroy:*)", "Bash(terraform import:*)",
   "Bash(aws:*)", "Bash(cdk:*)", "Bash(sam:*)", "Bash(kubectl:*)",
   "Bash(git push:*)", "Bash(git reset --hard:*)", "Bash(rm -rf /*)", "Bash(sudo:*)",
+  // Branches, remotes and GitHub belong to the orchestrator's publish step.
+  "Bash(git checkout:*)", "Bash(git switch:*)", "Bash(git branch:*)", "Bash(git remote:*)",
+  "Bash(git rebase:*)", "Bash(git commit --amend:*)", "Bash(gh:*)",
 ];
 
 export type AgentRun<T> = { text: string; data: T | null; costUsd: number; ok: boolean };
@@ -32,6 +36,8 @@ export async function runAgent<T = unknown>(opts: {
 
   const options: Options = {
     cwd: config.WORKSPACE,
+    // Replaces the subprocess env: the agent and every command it runs never see GITHUB_TOKEN or XAI_API_KEY.
+    env: scrubbedEnv({ CLAUDE_AGENT_SDK_CLIENT_APP: "build-loop/1.0" }),
     allowedTools: [...opts.tools],
     disallowedTools: DENY,
     permissionMode: "dontAsk",
@@ -88,6 +94,8 @@ function fakeAgent<T>(role: string, schema?: z.ZodType<T>): AgentRun<T> {
     "review-claude": { issues: [{ severity: "minor", note: "fake minor note" }] },
     refine: { doneTaskIds: ["t1"], backlog: [] },
   };
+  // A fake build leaves a real change behind so commit/push/PR paths are exercised.
+  if (role === "build") writeFileSync(join(config.WORKSPACE, `fake-change-${Date.now()}.txt`), "fake\n");
   const parsed = schema?.safeParse(canned[role]);
   console.log(`  [${role}] (fake agent)`);
   return { text: "fake", data: parsed?.success ? parsed.data : null, costUsd: 0.01, ok: true };

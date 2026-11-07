@@ -3,10 +3,27 @@ import { config } from "../../loop.config.js";
 
 export type ShellResult = { ok: boolean; code: number | null; out: string };
 
+/**
+ * Secrets the orchestrator holds but nothing else may see. Test, build and lint commands
+ * run code the agents wrote, so they get the scrubbed environment too.
+ */
+const SECRET_VARS = ["GITHUB_TOKEN", "GH_TOKEN", "GITHUB_PAT", "XAI_API_KEY", "LOOP_GIT_BASIC"];
+
+export function scrubbedEnv(extra: Record<string, string> = {}): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !SECRET_VARS.includes(k)) env[k] = v;
+  return { ...env, ...extra };
+}
+
 /** Run a shell command in the workspace; captures combined output (tail-trimmed). */
-export function sh(cmd: string, cwd = config.WORKSPACE, timeoutMs = config.CMD_TIMEOUT_MS): Promise<ShellResult> {
+export function sh(
+  cmd: string,
+  cwd = config.WORKSPACE,
+  timeoutMs = config.CMD_TIMEOUT_MS,
+  extraEnv: Record<string, string> = {},
+): Promise<ShellResult> {
   return new Promise((resolve) => {
-    const child = spawn("bash", ["-lc", cmd], { cwd, env: process.env });
+    const child = spawn("bash", ["-lc", cmd], { cwd, env: scrubbedEnv(extraEnv) });
     let out = "";
     const add = (b: Buffer) => {
       out += b.toString();
