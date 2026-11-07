@@ -19,6 +19,8 @@ const DENY = [
   // Branches, remotes and GitHub belong to the orchestrator's publish step.
   "Bash(git checkout:*)", "Bash(git switch:*)", "Bash(git branch:*)", "Bash(git remote:*)",
   "Bash(git rebase:*)", "Bash(git commit --amend:*)", "Bash(gh:*)",
+  // Agents load the workspace's .claude/ settings, so they must not be able to rewrite them.
+  "Edit(.claude/**)", "Write(.claude/**)", "Bash(*.claude/settings*)",
 ];
 
 export type AgentRun<T> = { text: string; data: T | null; costUsd: number; ok: boolean };
