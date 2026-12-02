@@ -49,7 +49,7 @@ export async function runAgent<T = unknown>(opts: {
     systemPrompt: { type: "preset", preset: "claude_code", append: opts.system },
     ...(opts.model || config.CLAUDE_MODEL ? { model: opts.model || config.CLAUDE_MODEL } : {}),
     ...(opts.schema
-      ? { outputFormat: { type: "json_schema", schema: z.toJSONSchema(opts.schema) as Record<string, unknown> } }
+      ? { outputFormat: { type: "json_schema", schema: z.toJSONSchema(opts.schema, { target: "draft-7" }) as Record<string, unknown> } }
       : {}),
   };
 
