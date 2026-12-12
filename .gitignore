@@ -4,3 +4,9 @@ node_modules/
 workspace/
 ragchat.key
 ragchat.crt
+
+# Platform stack: local state holds the ALB certificate private key
+deploy/platform/.terraform/
+deploy/platform/terraform.tfstate*
+deploy/platform/*.tfvars
+deploy/platform/alb-ca.pem
