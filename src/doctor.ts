@@ -41,9 +41,21 @@ checks.push({
     ? "fake mode: none needed"
     : (auth ?? "set ANTHROPIC_API_KEY, or CLAUDE_CODE_USE_BEDROCK=1 + AWS creds. A Claude.ai/Claude Code login does not work for the Agent SDK."),
 });
-if (bedrock) {
-  const id = run("aws sts get-caller-identity --query Arn --output text");
-  checks.push({ name: "AWS credentials", ok: Boolean(id), detail: id ?? "aws sts get-caller-identity failed" });
+/**
+ * Deploy prerequisites. `doctor --full` (used before a full run) makes them blocking; otherwise they
+ * are warnings, so a no-deploy run is not stopped by a missing Docker engine or AWS login.
+ */
+const full = process.argv.includes("--full");
+const deploySeverity: false | "warn" = full ? false : "warn";
+const deployChecks = full || !config.SKIP_DEPLOY;
+
+const awsId = bedrock || deployChecks ? run("aws sts get-caller-identity --query Arn --output text") : null;
+if (bedrock || deployChecks) {
+  checks.push({
+    name: "AWS credentials",
+    ok: awsId ? true : bedrock ? false : deploySeverity,
+    detail: awsId ?? "aws sts get-caller-identity failed: run `aws login` (needed for Bedrock and for deploys)",
+  });
 }
 
 checks.push({
@@ -54,8 +66,22 @@ checks.push({
     : "not configured: commits stay local",
 });
 
-if (!config.SKIP_DEPLOY) {
-  checks.push({ name: "terraform", ok: Boolean(run("terraform version")) || "warn", detail: run("terraform version")?.split("\n")[0] ?? "not installed (needed for full mode)" });
+if (deployChecks) {
+  const tf = run("terraform version")?.split("\n")[0];
+  checks.push({ name: "terraform", ok: tf ? true : deploySeverity, detail: tf ?? "not installed (needed for full mode)" });
+
+  // push-images.sh runs `docker build`, so the engine has to be up, not just the CLI installed.
+  const dockerCli = run("docker --version");
+  const engine = dockerCli ? run("docker info --format {{.ServerVersion}}") : null;
+  checks.push({
+    name: "docker",
+    ok: engine ? true : deploySeverity,
+    detail: engine
+      ? `engine ${engine}`
+      : dockerCli
+        ? "installed but the engine is not running: start Docker Desktop"
+        : "not installed (needed to build images in full mode)",
+  });
 }
 
 checks.push({ name: "spec", ok: existsSync(config.SPEC), detail: config.SPEC });

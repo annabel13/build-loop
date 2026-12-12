@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { parseArgs } from "node:util";
-import { existsSync, mkdirSync, copyFileSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { Command } from "@langchain/langgraph";
 import { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
@@ -26,6 +26,30 @@ mkdirSync(".loop", { recursive: true });
 const graph = buildGraph(SqliteSaver.fromConnString(".loop/checkpoints.sqlite"));
 
 /**
+ * Files the loop's own commands write into the workspace (plan file, state, image tags). They go in
+ * .git/info/exclude, which applies whatever .gitignore the agents write, so the loop's commits never
+ * pick them up. The plan file and state can hold sensitive values.
+ */
+const LOOP_EXCLUDES = [
+  "infra/tfplan",
+  "infra/*.tfplan",
+  "infra/.terraform/",
+  "infra/terraform.tfstate*",
+  "infra/image.auto.tfvars",
+];
+
+function excludeLoopArtifacts(ws: string) {
+  const file = join(ws, ".git", "info", "exclude");
+  mkdirSync(dirname(file), { recursive: true });
+  const current = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const have = new Set(current.split(/\r?\n/).map((l) => l.trim()));
+  const missing = LOOP_EXCLUDES.filter((p) => !have.has(p));
+  if (!missing.length) return;
+  const sep = current && !current.endsWith("\n") ? "\n" : "";
+  appendFileSync(file, `${sep}# build-loop: written by the loop's commands, never committed\n${missing.join("\n")}\n`);
+}
+
+/**
  * First run: get the workspace repo (clone from GitHub when configured), seed it with the
  * spec and project rules on the base branch, then put the run on its own branch.
  */
@@ -40,6 +64,7 @@ async function initWorkspace(threadId: string) {
       await sh(`git init -q -b ${config.BASE_BRANCH}`);
     }
   }
+  excludeLoopArtifacts(ws);
   const remoteBase = gh.githubEnabled() && (await gh.remoteHasBase());
   // Empty repo: create the base branch locally. Existing repo: start from its base branch.
   await sh(
