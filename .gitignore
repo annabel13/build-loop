@@ -10,3 +10,4 @@ deploy/platform/.terraform/
 deploy/platform/terraform.tfstate*
 deploy/platform/*.tfvars
 deploy/platform/alb-ca.pem
+deploy/platform/tfplan
