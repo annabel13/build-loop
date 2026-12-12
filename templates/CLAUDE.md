@@ -4,7 +4,7 @@ Read `docs/SPEC.md` before changing anything. `PLAN.md` holds the current task l
 
 ## Architecture (non-negotiable)
 - Ingress only through the internal ALB. Never create internet-facing load balancers, public subnets, public IPs, internet gateways or public S3 access.
-- The VPC, subnets, VPC endpoints, shared KMS key, ACM certificate and SNS topic are inputs (`infra/variables.tf`). Never create them.
+- The VPC, subnets, VPC endpoints, shared KMS key, ACM certificate, SNS topic and ECR repositories are inputs (`infra/variables.tf`, and `WEB_REPO_URL` / `API_REPO_URL` for `scripts/push-images.sh`). Never create them.
 - AWS SDK calls must work over VPC endpoints: no hard-coded public endpoints.
 - Models come from Bedrock only. No calls to other model providers from application code.
 - Encrypt everything at rest with the KMS key passed in.
@@ -22,3 +22,5 @@ Read `docs/SPEC.md` before changing anything. `PLAN.md` holds the current task l
 
 ## Things you must not run
 `terraform apply|destroy`, `aws ...`, `git push`. The orchestrator's deploy step handles deployment after human approval.
+
+Do not write them into scripts either. No script in this repo may contain `terraform apply`, `terraform destroy`, `-auto-approve` or `-target`, or create AWS resources: the orchestrator runs scripts such as `push-images.sh` before the approval gate, so anything they create would skip human review. If a deploy step fails because a platform input is missing, report it; do not work around it.

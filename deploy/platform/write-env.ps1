@@ -1,4 +1,5 @@
-# Copies the platform stack's outputs into the repo's .env as TF_VAR_* lines, and saves the ALB
+# Copies the platform stack's outputs into the repo's .env (TF_VAR_* lines for the app's Terraform,
+# plus WEB_REPO_URL/API_REPO_URL for scripts/push-images.sh), and saves the ALB
 # certificate so the loop's health check trusts it. Run after `terraform apply` in this folder.
 # Only non-secret values are written or printed.
 param(

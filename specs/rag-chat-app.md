@@ -17,7 +17,8 @@ Traffic enters only through an **internal Application Load Balancer** (no intern
 
 **Private subnet 2 — shared services**
 - CloudWatch, Secrets Manager, Systems Manager (Parameter Store), KMS, AWS Backup, SNS, EventBridge, IAM, ACM
-- These already exist or are owned by the platform team. The app **consumes** them by ID/ARN through Terraform variables or remote state. It does not create VPCs, subnets, endpoints or shared KMS keys.
+- These already exist or are owned by the platform team. The app **consumes** them by ID/ARN through Terraform variables or remote state. It does not create VPCs, subnets, endpoints, shared KMS keys or ECR repositories.
+- The platform team also owns the **ECR repositories** for the `web` and `api` images. Their URLs arrive as Terraform variables `web_repository_url` and `api_repository_url`, and as `WEB_REPO_URL` / `API_REPO_URL` in the environment of `scripts/push-images.sh`.
 
 ## Components to build
 | Path | What |
@@ -25,8 +26,8 @@ Traffic enters only through an **internal Application Load Balancer** (no intern
 | `apps/web` | React + Vite + TypeScript. Chat page, Documents page (upload, list, delete), Agents page (start a job, watch steps, download result). Served by nginx in a Fargate task. |
 | `apps/api` | Node 22 + TypeScript (Fastify). `/api/health`, `/api/chat` (SSE streaming), `/api/docs`, `/api/jobs`. Hosts the agent team with LangGraph.js. Fargate service behind the ALB at `/api/*`. |
 | `apps/ingest` | Lambda (TypeScript). Triggered by S3 `ObjectCreated` on the uploads prefix: extract text, chunk (~800 tokens, 100 overlap), embed with Bedrock Titan Text Embeddings v2, upsert into OpenSearch k-NN index. Writes status to DynamoDB. |
-| `infra/` | Terraform ≥ 1.6, AWS provider ≥ 5. One root module for the app: ECR repos, ECS cluster/services/task defs, ALB listener rules + target groups, Lambda, private API Gateway, OpenSearch domain (VPC, encrypted), S3 buckets, DynamoDB tables, IAM task/function roles, CloudWatch log groups and alarms → SNS. Outputs `alb_dns_name`. |
-| `scripts/push-images.sh` | Builds and pushes `web` and `api` images to ECR, tags with the git SHA, writes the tag to `infra/image.auto.tfvars`. |
+| `infra/` | Terraform ≥ 1.6, AWS provider ≥ 5. One root module for the app: ECS cluster/services/task defs, ALB listener rules + target groups, Lambda, private API Gateway, OpenSearch domain (VPC, encrypted), S3 buckets, DynamoDB tables, IAM task/function roles, CloudWatch log groups and alarms → SNS. Outputs `alb_dns_name`. No ECR repositories: task definitions use `var.web_repository_url` / `var.api_repository_url`, and the task execution role's ECR pull permission is scoped to those two repositories (look them up with `data "aws_ecr_repository"` by name if ARNs are needed). |
+| `scripts/push-images.sh` | Builds and pushes `web` and `api` images to the existing repositories in `WEB_REPO_URL` / `API_REPO_URL`, tags with the git SHA, writes the tags to `infra/image.auto.tfvars`. If either variable is missing it exits non-zero with a clear message. It never runs `terraform apply`, never creates AWS resources, and never reads repository URLs from Terraform state. |
 
 ## Data
 - **S3**: `uploads/` (source documents), `generated/` (agent outputs). SSE-KMS with the shared key; block all public access; versioning on.

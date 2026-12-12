@@ -12,6 +12,12 @@ output "env" {
     TF_VAR_sns_topic_arn       = aws_sns_topic.alarms.arn
     TF_VAR_acm_certificate_arn = aws_acm_certificate.alb.arn
     TF_VAR_execute_api_vpce_id = try(aws_vpc_endpoint.interface["execute-api"].id, "")
+
+    # Image repositories: the app's Terraform references them, push-images.sh pushes to them.
+    TF_VAR_web_repository_url = aws_ecr_repository.app["web"].repository_url
+    TF_VAR_api_repository_url = aws_ecr_repository.app["api"].repository_url
+    WEB_REPO_URL              = aws_ecr_repository.app["web"].repository_url
+    API_REPO_URL              = aws_ecr_repository.app["api"].repository_url
   }
 }
 
